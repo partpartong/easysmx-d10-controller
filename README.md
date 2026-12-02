@@ -10,7 +10,8 @@ GUI simpel, metode 1 klik — colok controller, buka aplikasi, klik **MULAI TEST
 | 🔋 Baca Baterai | Level baterai via XInput (mode wireless + XInput). Kalau pakai kabel / mode DInput, baterai tidak terbaca. |
 | 🎮 Test Tombol | Semua tombol (A/B/X/Y, LB/RB, LT/RT, Start/Back, L3/R3, D-Pad) menyala hijau saat ditekan. |
 | 🕹️ Test Analog | Visual posisi stick kiri & kanan + nilai X/Y, dan bar trigger LT/RT. |
-| 🔍 Cek Error | Deteksi **stick drift** dan **tombol macet** (lepas semua tombol & stick dulu, lalu klik CEK ERROR, tunggu 3 detik). |
+| 🔍 Cek Error | Deteksi **stick drift** dan **tombol macet** (lepas semua tombol & stick dulu, lalu klik CEK ERROR). Durasi bisa dipilih **3 / 5 / 10 / 30 detik** — makin lama makin akurat. Hasil menampilkan **Avg Error %** tiap stick (rata-rata simpangan dari tengah; 0% = diam sempurna) dan max offset. |
+| 🔊 Test Getar | Getar motor **kiri / kanan / keduanya** selama 1 detik (via XInput rumble). |
 | ⚡ 1 Klik | Controller auto-terdeteksi saat aplikasi dibuka. Satu klik MULAI TEST untuk pantau live. |
 
 ## Cara Pakai (paling gampang)

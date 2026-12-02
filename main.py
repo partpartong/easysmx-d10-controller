@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-EasySMX D10 Controller Tester v1.0
+EasySMX D10 Controller Tester v1.1
 ===================================
 Software sederhana untuk test controller EasySMX D10 di PC (Windows).
 
@@ -10,6 +10,8 @@ Fitur:
   - Test tombol (button test) — semua tombol menyala saat ditekan
   - Test analog stick & trigger — visual posisi stick + nilai axis
   - Cek error — deteksi stick drift, tombol macet, dan status koneksi
+    (durasi bisa dipilih 3/5/10/30 detik, hasil menampilkan Avg Error %)
+  - Test getar — getar motor kiri / kanan / keduanya selama 1 detik
   - Metode 1 klik — colok controller, buka aplikasi, klik MULAI TEST
 
 Cara pakai:
@@ -22,6 +24,7 @@ Cara pakai:
 Dibuat untuk papatong — 2 Des 2026.
 """
 
+import math
 import os
 import sys
 import time
@@ -186,7 +189,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("EasySMX D10 — Controller Tester")
-        self.geometry("640x760")
+        self.geometry("640x810")
         self.resizable(False, False)
 
         self.ctrl = Controller()
@@ -196,6 +199,7 @@ class App(tk.Tk):
         self.diag_samples = []      # untuk cek drift
         self.diag_running = False
         self.diag_start = 0.0
+        self.diag_duration_var = tk.StringVar(value="5")
 
         self._build_ui()
         self._detect_controller()
@@ -239,6 +243,28 @@ class App(tk.Tk):
                                                       fill="x", padx=4)
         ttk.Button(act, text="↻  Refresh",
                    command=self._detect_controller).pack(side="left", padx=4)
+
+        # Pengaturan cek error + test getar
+        opt = ttk.Frame(self)
+        opt.pack(fill="x", **pad)
+        ttk.Label(opt, text="Durasi Cek Error:").pack(side="left", padx=4)
+        self.diag_duration = ttk.Combobox(
+            opt, textvariable=self.diag_duration_var,
+            values=["3", "5", "10", "30"], width=4, state="readonly")
+        self.diag_duration.pack(side="left")
+        ttk.Label(opt, text="detik").pack(side="left", padx=2)
+        ttk.Separator(opt, orient="vertical").pack(side="left", fill="y",
+                                                   padx=10)
+        ttk.Label(opt, text="Getar (1 detik):").pack(side="left", padx=4)
+        ttk.Button(opt, text="Kiri",
+                   command=lambda: self._test_rumble(1.0, 0.0)).pack(
+                       side="left", padx=2)
+        ttk.Button(opt, text="Kanan",
+                   command=lambda: self._test_rumble(0.0, 1.0)).pack(
+                       side="left", padx=2)
+        ttk.Button(opt, text="Keduanya",
+                   command=lambda: self._test_rumble(1.0, 1.0)).pack(
+                       side="left", padx=2)
 
         # Tombol-tombol
         bf = ttk.LabelFrame(self, text="Tombol  (menyala saat ditekan)")
@@ -300,7 +326,10 @@ class App(tk.Tk):
                            "Klik MULAI TEST untuk memantau tombol & analog "
                            "secara live.\n"
                            "Klik CEK ERROR untuk tes drift stick & tombol "
-                           "macet (lepas semua tombol & stick dulu).\n")
+                           "macet (lepas semua tombol & stick dulu).\n"
+                           "Durasi cek error bisa diubah di atas "
+                           "(3/5/10/30 detik) — makin lama makin akurat "
+                           "Avg Error-nya.\n")
         self.result.config(state="disabled")
 
         # Footer
@@ -357,17 +386,21 @@ class App(tk.Tk):
         self._log("[■] Test dihentikan.")
 
     def _run_diagnostics(self):
-        """Cek drift stick + tombol macet selama ~3 detik."""
+        """Cek drift stick + tombol macet selama durasi yang dipilih."""
         if self.ctrl.joy is None:
             self._detect_controller()
             if self.ctrl.joy is None:
                 return
+        try:
+            dur = int(self.diag_duration_var.get())
+        except ValueError:
+            dur = 5
         self._log("[🔍] Cek error dimulai — LEPAS semua tombol & stick, "
-                  "tunggu 3 detik...")
+                  "tunggu %d detik..." % dur)
         self.diag_samples = []
         self.diag_running = True
         self.diag_start = time.time()
-        self.after(3100, self._finish_diagnostics)
+        self.after(dur * 1000 + 100, self._finish_diagnostics)
 
     def _finish_diagnostics(self):
         self.diag_running = False
@@ -381,13 +414,18 @@ class App(tk.Tk):
         max_ry = max(abs(x["ry"]) for x in s)
         drift_l = max(max_lx, max_ly)
         drift_r = max(max_rx, max_ry)
+        # Avg Error % = rata-rata jarak stick dari titik tengah (0,0),
+        # dalam persen dari jangkauan penuh. 0% = diam sempurna.
+        avg_l = sum(math.hypot(x["lx"], x["ly"]) for x in s) / len(s) * 100
+        avg_r = sum(math.hypot(x["rx"], x["ry"]) for x in s) / len(s) * 100
         stuck = [k for k in s[0]["buttons"]
                  if all(x["buttons"][k] for x in s)]
-        self._log("--- Hasil Cek Error ---")
-        self._log("Stick kiri  max offset: %.2f  %s"
-                  % (drift_l, "DRIFT!" if drift_l > 0.15 else "OK"))
-        self._log("Stick kanan max offset: %.2f  %s"
-                  % (drift_r, "DRIFT!" if drift_r > 0.15 else "OK"))
+        self._log("--- Hasil Cek Error (%d sampel, %.1f detik) ---"
+                  % (len(s), time.time() - self.diag_start))
+        self._log("Stick kiri  avg error: %.2f%%  |  max offset: %.2f  %s"
+                  % (avg_l, drift_l, "DRIFT!" if drift_l > 0.15 else "OK"))
+        self._log("Stick kanan avg error: %.2f%%  |  max offset: %.2f  %s"
+                  % (avg_r, drift_r, "DRIFT!" if drift_r > 0.15 else "OK"))
         self._log("Tombol macet: %s"
                   % (", ".join(stuck) if stuck else "tidak ada"))
         if drift_l > 0.15 or drift_r > 0.15:
@@ -395,6 +433,29 @@ class App(tk.Tk):
                       "(joy.cpl) atau bersihkan stick.")
         else:
             self._log("Semua OK — tidak ada drift / tombol macet.")
+
+    def _test_rumble(self, low, high):
+        """Getar motor kiri (low) / kanan (high) selama 1 detik."""
+        if self.ctrl.joy is None:
+            self._detect_controller()
+            if self.ctrl.joy is None:
+                return
+        try:
+            ok = self.ctrl.joy.rumble(low, high, 1000)
+        except Exception as e:  # noqa: BLE001 - tampilkan apa adanya
+            self._log("[!] Getar gagal: %s" % e)
+            return
+        if ok:
+            if low and not high:
+                nama = "kiri"
+            elif high and not low:
+                nama = "kanan"
+            else:
+                nama = "keduanya"
+            self._log("[🔊] Getar %s 1 detik..." % nama)
+        else:
+            self._log("[!] Controller ini tidak mendukung getar via pygame "
+                      "(coba mode XInput).")
 
     # -- Loop update ----------------------------------------------------------
     def _draw_stick(self, cv, x, y):
